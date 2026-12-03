@@ -279,31 +279,36 @@ export const ReadingModeView: React.FC<ReadingModeViewProps> = ({
             </div>
 
             {right.kind === 'toc' && (
-              <div className="mt-4 divide-y divide-[#1E1C1A]/12">
-                {(right.tocEntries ?? []).map((entry) => (
+              <div className="mt-5 flex flex-col">
+                {(right.tocEntries ?? []).map((entry, idx, arr) => (
                   <button
                     key={entry.chapterNumber}
                     type="button"
                     onClick={() => onJumpToSpread(entry.spreadIndex)}
-                    className="group w-full text-left py-2.5 px-2 -mx-2 hover:bg-[#1E1C1A]/[0.04] transition-colors cursor-pointer"
+                    className={`group w-full text-left border-t border-[#8C8272]/25 py-3 px-2 -mx-2 hover:bg-[#8C8272]/[0.07] transition-colors cursor-pointer ${
+                      idx === arr.length - 1 ? 'border-b border-[#8C8272]/25' : ''
+                    }`}
                   >
-                    <div className="flex items-baseline justify-between">
-                      <div className="flex items-baseline gap-2.5">
-                        <span className="font-mono text-[11px] font-semibold text-[#9E2A2B] w-5">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <div className="flex items-baseline gap-3 min-w-0">
+                        <span className="font-mono text-[11px] font-medium text-[#9E2A2B]/85 w-6 shrink-0">
                           {entry.chapterNumber}
                         </span>
                         <span
-                          className="text-[15.5px] font-semibold group-hover:text-[#9E2A2B] transition-colors"
+                          className="text-[16px] font-semibold text-[#1E1C1A] group-hover:text-[#0F0E0D] transition-colors truncate"
                           style={{ fontFamily: 'var(--font-serif)' }}
                         >
                           {entry.title}
                         </span>
                       </div>
-                      <span className="font-mono text-[10.5px] text-[#767168]">
-                        {entry.pageRange} →
+                      <span className="font-mono text-[10.5px] tabular-nums text-[#767168] group-hover:text-[#1E1C1A] shrink-0 inline-flex items-center gap-1.5 transition-colors">
+                        <span>{entry.pageRange}</span>
+                        <span className="inline-block transition-transform duration-200 group-hover:translate-x-0.5">
+                          →
+                        </span>
                       </span>
                     </div>
-                    <p className="text-[11.5px] text-[#3F3D39] pl-7 mt-0.5">
+                    <p className="text-[11.5px] text-[#6B655C] pl-9 mt-1 leading-snug">
                       {entry.subtitle}
                     </p>
                   </button>

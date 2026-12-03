@@ -10,12 +10,15 @@ import {
   ChevronRight,
   Download,
   GitBranch,
+  Minus,
+  Plus,
   RotateCcw,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { BOOK_SPREADS, PROFILE_INFO } from '@/data/portfolioData';
+import { MAX_BOOK_ZOOM, MIN_BOOK_ZOOM } from './DeskScene';
 
 interface RibbonNavProps {
   isOpen: boolean;
@@ -23,6 +26,7 @@ interface RibbonNavProps {
   bookmarkOpen: boolean;
   isMuted: boolean;
   readingMode: boolean;
+  zoom: number;
   onOpenBook: () => void;
   onCloseBook: () => void;
   onPrevSpread: () => void;
@@ -31,6 +35,9 @@ interface RibbonNavProps {
   onToggleBookmark: () => void;
   onToggleMute: () => void;
   onToggleReadingMode: () => void;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onResetZoom: () => void;
 }
 
 export const RibbonNav: React.FC<RibbonNavProps> = ({
@@ -39,6 +46,7 @@ export const RibbonNav: React.FC<RibbonNavProps> = ({
   bookmarkOpen,
   isMuted,
   readingMode,
+  zoom,
   onOpenBook,
   onCloseBook,
   onPrevSpread,
@@ -47,6 +55,9 @@ export const RibbonNav: React.FC<RibbonNavProps> = ({
   onToggleBookmark,
   onToggleMute,
   onToggleReadingMode,
+  onZoomIn,
+  onZoomOut,
+  onResetZoom,
 }) => {
   const activeSpread = BOOK_SPREADS[currentSpread];
 
@@ -298,6 +309,42 @@ export const RibbonNav: React.FC<RibbonNavProps> = ({
           </div>
         )}
       </div>
+
+      {/* Understated Studio Camera Zoom Controls (3D Book Mode only) */}
+      {!readingMode && (
+        <div className="fixed bottom-6 right-6 z-20 hidden sm:flex items-center bg-[#FAF8F3]/85 backdrop-blur-md border border-[#1E1C1A]/15 shadow-sm text-[#1E1C1A]">
+          <button
+            type="button"
+            onClick={onZoomOut}
+            disabled={zoom <= MIN_BOOK_ZOOM + 0.01}
+            aria-label="Zoom out"
+            title="Zoom out"
+            className="p-2 hover:bg-[#1E1C1A]/6 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+          >
+            <Minus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onResetZoom}
+            disabled={Math.abs(zoom - 1) <= 0.02}
+            aria-label="Reset camera zoom"
+            title="Reset view"
+            className="px-2.5 py-1.5 border-x border-[#1E1C1A]/12 font-mono text-[10px] tabular-nums tracking-wider text-[#767168] hover:text-[#1E1C1A] disabled:opacity-45 disabled:pointer-events-none transition-colors cursor-pointer"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={onZoomIn}
+            disabled={zoom >= MAX_BOOK_ZOOM - 0.01}
+            aria-label="Zoom in"
+            title="Zoom in"
+            className="p-2 hover:bg-[#1E1C1A]/6 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
     </>
   );
 };
