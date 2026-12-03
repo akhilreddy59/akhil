@@ -1,0 +1,56 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 1398 >>
+stream
+BT
+/F1 10.5 Tf
+48 745 Td
+15 TL
+(PESARU AKHIL KUMAR REDDY - FULL-STACK & AI SYSTEMS ENGINEER) Tj T*
+(Hyderabad / Udaipur, India | akhilkumarreddy2006@gmail.com) Tj T*
+(GitHub: github.com/akhilreddy59 | LinkedIn: linkedin.com/in/akhilkumarreddy09) Tj T*
+(----------------------------------------------------------------------) Tj T*
+(EDUCATION:) Tj T*
+(B.Tech Computer Science \(2023-2027\) - Sir Padampat Singhania University \(CGPA: 8.04\)) Tj T*
+(EXPERIENCE:) Tj T*
+(Full-Stack Developer & AI Intern - Larsen & Toubro \(Digital TI Team\)) Tj T*
+(  * Automated reconciliation across 600,000+ Excel workforce records.) Tj T*
+(  * Designed 13-table Task Karo tender SQL schema + LangChain/ChromaDB/Groq RAG.) Tj T*
+(----------------------------------------------------------------------) Tj T*
+(SELECTED SYSTEMS:) Tj T*
+(1. OurLetters & OurLinks \(ourletters9.vercel.app | ourlinks9.vercel.app\)) Tj T*
+(   Next.js 15, TypeScript, Supabase, PostgreSQL pg_cron, RLS, Vercel) Tj T*
+(2. Decidr & UX Archeologist - Gemini Multimodal & Claude 3D Spatial AI) Tj T*
+(3. MentorAid & NotesNest - Multi-role RBAC SaaS & MongoDB Atlas \(-25% latency\)) Tj T*
+(4. Ollama File Editor, Free AI Voice Agent & SPSU Campus Kiosk) Tj T*
+(----------------------------------------------------------------------) Tj T*
+(CERTIFICATIONS:) Tj T*
+(Microsoft Certified: Fabric Data Engineer Associate | 350+ GCP Labs) Tj T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000001691 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1759
+%%EOF
