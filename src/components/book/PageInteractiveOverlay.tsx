@@ -61,10 +61,10 @@ export const PageInteractiveOverlay: React.FC<PageInteractiveOverlayProps> = ({
           className="w-[640px] h-[880px] pointer-events-none select-none flex flex-col justify-between pl-[50px] pr-[75px] pt-[152px] pb-[86px] text-[#141414]"
           style={{ fontFamily: 'var(--font-sans)' }}
         >
-          {/* SPREAD 0: Interactive Table of Contents */}
+          {/* SPREAD 0: Printed-Book Table of Contents (transparent over ivory paper) */}
           {right.kind === 'toc' && (
-            <div className="pointer-events-auto mt-2 flex flex-col bg-[#FAF8F3]/95">
-              {(right.tocEntries ?? []).map((entry) => (
+            <div className="pointer-events-auto mt-3 flex flex-col">
+              {(right.tocEntries ?? []).map((entry, idx, arr) => (
                 <button
                   key={entry.chapterNumber}
                   type="button"
@@ -72,25 +72,30 @@ export const PageInteractiveOverlay: React.FC<PageInteractiveOverlayProps> = ({
                     e.stopPropagation();
                     onJumpToSpread(entry.spreadIndex);
                   }}
-                  className="group w-full text-left border-t border-[#141414]/15 py-2.5 px-2 -mx-2 rounded-sm transition-colors hover:bg-[#141414]/[0.05] cursor-pointer"
+                  className={`group w-full text-left border-t border-[#8C8272]/25 py-3 px-2 -mx-2 transition-colors hover:bg-[#8C8272]/[0.07] cursor-pointer ${
+                    idx === arr.length - 1 ? 'border-b border-[#8C8272]/25' : ''
+                  }`}
                 >
-                  <div className="flex items-baseline justify-between">
-                    <div className="flex items-baseline gap-2.5">
-                      <span className="font-mono text-[11px] font-semibold text-[#8B1E1E] w-5">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <div className="flex items-baseline gap-3 min-w-0">
+                      <span className="font-mono text-[11px] font-medium text-[#9E2A2B]/85 w-6 shrink-0">
                         {entry.chapterNumber}
                       </span>
                       <span
-                        className="text-[15.5px] font-semibold text-[#141414] group-hover:text-[#8B1E1E] transition-colors"
+                        className="text-[16px] font-semibold text-[#1E1C1A] group-hover:text-[#0F0E0D] transition-colors truncate"
                         style={{ fontFamily: 'var(--font-serif)' }}
                       >
                         {entry.title}
                       </span>
                     </div>
-                    <span className="font-mono text-[10.5px] text-[#767168] group-hover:text-[#141414]">
-                      {entry.pageRange} →
+                    <span className="font-mono text-[10.5px] tabular-nums text-[#767168] group-hover:text-[#1E1C1A] shrink-0 inline-flex items-center gap-1.5 transition-colors">
+                      <span>{entry.pageRange}</span>
+                      <span className="inline-block transition-transform duration-200 group-hover:translate-x-0.5">
+                        →
+                      </span>
                     </span>
                   </div>
-                  <p className="mt-0.5 pl-7 text-[11.5px] text-[#3F3D39]">
+                  <p className="mt-1 pl-9 text-[11.5px] text-[#6B655C] leading-snug">
                     {entry.subtitle}
                   </p>
                 </button>
