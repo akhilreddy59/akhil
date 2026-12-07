@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows } from '@react-three/drei';
 import { BOOK_SPREADS } from '@/data/portfolioData';
+import { FEATURES } from '@/config/features';
+import { inkStore } from '@/lib/inkStore';
 import {
   renderLeftPageTexture,
   renderRightPageTexture,
@@ -17,9 +19,12 @@ import {
   TOTAL_TURNABLE_SHEETS,
 } from './BookConstants';
 import { BookCover } from './BookCover';
-import { DeskProps } from './DeskProps';
+import { DeskProps, PenTarget } from './DeskProps';
 import { PageSheet } from './PageSheet';
 import { PageInteractiveOverlay } from './PageInteractiveOverlay';
+
+// Crisp fountain-pen nib cursor (dark espresso + brass tip) for writing mode
+const PEN_NIB_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 21l2.5-6.5L16.8 3.2a1.8 1.8 0 0 1 2.5 0l1.5 1.5a1.8 1.8 0 0 1 0 2.5L9.5 18.5 3 21z' fill='%231E1C1A' stroke='%23C5A059' stroke-width='1.4'/%3E%3Cpath d='M3 21l3.5-3.5' stroke='%23FAF7F0' stroke-width='1.2'/%3E%3C/svg%3E") 2 22, crosshair`;
 
 export const MIN_BOOK_ZOOM = 0.72;
 export const MAX_BOOK_ZOOM = 1.55;
@@ -29,12 +34,15 @@ interface DeskSceneProps {
   currentSpread: number;
   zoom: number;
   reducedMotion?: boolean;
+  writingMode?: boolean;
   onZoomChange: (nextZoom: number) => void;
   onOpenBook: () => void;
   onNextSpread: () => void;
   onPrevSpread: () => void;
   onJumpToSpread: (targetSpread: number) => void;
   onToggleBookmark: () => void;
+  onPickUpPen?: () => void;
+  onActiveDrawPageChange?: (pageKey: string) => void;
 }
 
 const CameraRig: React.FC<{
@@ -81,17 +89,21 @@ const CameraRig: React.FC<{
 
 const BookAssembly: React.FC<
   DeskSceneProps & {
+    penTargetRef: React.MutableRefObject<PenTarget | null>;
     onBookHoverChange: (hovered: boolean) => void;
   }
 > = ({
   isOpen,
   currentSpread,
   reducedMotion = false,
+  writingMode = false,
+  penTargetRef,
   onOpenBook,
   onNextSpread,
   onPrevSpread,
   onJumpToSpread,
   onToggleBookmark,
+  onActiveDrawPageChange,
   onBookHoverChange,
 }) => {
   const bookRootRef = useRef<THREE.Group>(null);
@@ -99,6 +111,48 @@ const BookAssembly: React.FC<
   const [coverSettledOpen, setCoverSettledOpen] = useState(false);
   const [settlingMap, setSettlingMap] = useState<Record<number, boolean>>({});
   const [isCascading, setIsCascading] = useState(false);
+  const drawingFlyleafRef = useRef(false);
+  const [, setInkRevision] = useState(0);
+
+  const rightFlyleafKey = `${BOOK_SPREADS.length - 1}-right`;
+
+  useEffect(() => {
+    if (!FEATURES.interactivePen) return;
+    return inkStore.subscribe(() => setInkRevision((r) => r + 1));
+  }, []);
+
+  const handleStrokeDrawStart = useCallback(
+    (pageKey: string) => {
+      onActiveDrawPageChange?.(pageKey);
+    },
+    [onActiveDrawPageChange]
+  );
+
+  const handleStrokeDrawEnd = useCallback(() => {
+    inkStore.endStroke();
+  }, []);
+
+  useEffect(() => {
+    if (!FEATURES.interactivePen || !writingMode) {
+      drawingFlyleafRef.current = false;
+      return;
+    }
+    const handleUp = () => {
+      if (drawingFlyleafRef.current) {
+        drawingFlyleafRef.current = false;
+        if (penTargetRef.current) {
+          penTargetRef.current.pressing = false;
+        }
+        handleStrokeDrawEnd();
+      }
+    };
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+    return () => {
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+    };
+  }, [writingMode, penTargetRef, handleStrokeDrawEnd]);
 
   // Sheet indices 0..6: Sheet idx is flipped whenever idx < currentSpread
   const [sheetStates, setSheetStates] = useState<boolean[]>(() =>
@@ -214,6 +268,15 @@ const BookAssembly: React.FC<
   const isStationaryOpen =
     isOpen && coverSettledOpen && !anySheetSettling && !isCascading;
 
+  const isLastSpread = currentSpread === BOOK_SPREADS.length - 1;
+  const showFlyleafInk =
+    FEATURES.interactivePen &&
+    ((writingMode && isOpen && isLastSpread) ||
+      inkStore.hasStrokesOnPage(rightFlyleafKey));
+  const flyleafInkTex = showFlyleafInk
+    ? inkStore.getOrCreateTexture(rightFlyleafKey)
+    : null;
+
   return (
     <group
       ref={bookRootRef}
@@ -226,6 +289,10 @@ const BookAssembly: React.FC<
         isOpen={isOpen}
         currentSpread={currentSpread}
         totalSpreads={BOOK_SPREADS.length}
+        writingMode={writingMode}
+        penTargetRef={penTargetRef}
+        onStrokeDrawStart={handleStrokeDrawStart}
+        onStrokeDrawEnd={handleStrokeDrawEnd}
         frontFlyleafTexture={pageTextures[0]?.left ?? null}
         onOpenBook={onOpenBook}
         onBookmarkClick={onToggleBookmark}
@@ -247,6 +314,10 @@ const BookAssembly: React.FC<
             isTopRight={currentSpread === idx}
             isTopLeft={currentSpread === idx + 1}
             reducedMotion={reducedMotion}
+            writingMode={writingMode}
+            penTargetRef={penTargetRef}
+            onStrokeDrawStart={handleStrokeDrawStart}
+            onStrokeDrawEnd={handleStrokeDrawEnd}
             frontTexture={frontTex}
             backTexture={backTex}
             onFlipForward={onNextSpread}
@@ -262,8 +333,41 @@ const BookAssembly: React.FC<
           position={[PAGE_WIDTH / 2, 0, RIGHT_FLYLEAF_Z]}
           frustumCulled={false}
           receiveShadow
+          onPointerDown={
+            FEATURES.interactivePen && writingMode && isOpen && isLastSpread
+              ? (e) => {
+                  if (!e.uv) return;
+                  e.stopPropagation();
+                  drawingFlyleafRef.current = true;
+                  penTargetRef.current = {
+                    x: e.point.x,
+                    y: e.point.y,
+                    z: e.point.z,
+                    pressing: true,
+                  };
+                  handleStrokeDrawStart(rightFlyleafKey);
+                  inkStore.beginStroke(rightFlyleafKey, e.uv.x, e.uv.y);
+                }
+              : undefined
+          }
+          onPointerMove={
+            FEATURES.interactivePen && writingMode && isOpen && isLastSpread
+              ? (e) => {
+                  penTargetRef.current = {
+                    x: e.point.x,
+                    y: e.point.y,
+                    z: e.point.z,
+                    pressing: drawingFlyleafRef.current,
+                  };
+                  if (drawingFlyleafRef.current && e.uv) {
+                    e.stopPropagation();
+                    inkStore.appendPoint(rightFlyleafKey, e.uv.x, e.uv.y);
+                  }
+                }
+              : undefined
+          }
           onClick={(e) => {
-            if (isOpen && currentSpread === BOOK_SPREADS.length - 1) {
+            if (isOpen && isLastSpread) {
               e.stopPropagation();
             }
           }}
@@ -278,11 +382,29 @@ const BookAssembly: React.FC<
         </mesh>
       )}
 
-      {/* Interactive HTML Portal synced to stationary active spread */}
+      {/* Transparent Ink Overlay for Right Flyleaf (Page 14) */}
+      {flyleafInkTex && (
+        <mesh
+          position={[PAGE_WIDTH / 2, 0, RIGHT_FLYLEAF_Z + 0.0012]}
+          frustumCulled={false}
+        >
+          <planeGeometry args={[PAGE_WIDTH, PAGE_HEIGHT]} />
+          <meshBasicMaterial
+            map={flyleafInkTex}
+            transparent
+            depthWrite={false}
+            polygonOffset
+            polygonOffsetFactor={-1}
+            side={THREE.FrontSide}
+          />
+        </mesh>
+      )}
+
+      {/* Interactive HTML Portal synced to stationary active spread (disabled while writing) */}
       <PageInteractiveOverlay
         spread={BOOK_SPREADS[currentSpread]}
         spreadIndex={currentSpread}
-        visible={isStationaryOpen}
+        visible={isStationaryOpen && !(FEATURES.interactivePen && writingMode)}
         onJumpToSpread={onJumpToSpread}
       />
     </group>
@@ -320,6 +442,8 @@ const TravertineDeskSurface: React.FC = () => {
 };
 
 export const DeskScene: React.FC<DeskSceneProps> = (props) => {
+  const penTargetRef = useRef<PenTarget | null>(null);
+  const isPenWriting = FEATURES.interactivePen && !!props.writingMode;
   const containerRef = useRef<HTMLDivElement>(null);
   const isPointerOverBookRef = useRef(false);
   const pinchDistRef = useRef<number | null>(null);
@@ -327,6 +451,13 @@ export const DeskScene: React.FC<DeskSceneProps> = (props) => {
   zoomRef.current = props.zoom;
 
   const { onZoomChange } = props;
+
+  useEffect(() => {
+    if (!FEATURES.interactivePen) return;
+    return () => {
+      inkStore.disposeAll();
+    };
+  }, []);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -391,7 +522,14 @@ export const DeskScene: React.FC<DeskSceneProps> = (props) => {
   }, []);
 
   return (
-    <div ref={containerRef} className="w-full h-full relative bg-[#EAE4D7]">
+    <div
+      ref={containerRef}
+      className="w-full h-full relative bg-[#EAE4D7]"
+      style={{
+        cursor: isPenWriting ? PEN_NIB_CURSOR : undefined,
+        touchAction: isPenWriting ? 'none' : 'auto',
+      }}
+    >
       <Canvas
         shadows
         dpr={[1, 2]}
@@ -447,8 +585,19 @@ export const DeskScene: React.FC<DeskSceneProps> = (props) => {
           color="#8C8272"
         />
 
-        <BookAssembly {...props} onBookHoverChange={handleBookHoverChange} />
-        <DeskProps />
+        <BookAssembly
+          {...props}
+          penTargetRef={penTargetRef}
+          onBookHoverChange={handleBookHoverChange}
+        />
+        <DeskProps
+          writingMode={props.writingMode}
+          isBookOpen={props.isOpen}
+          reducedMotion={props.reducedMotion}
+          penTargetRef={penTargetRef}
+          onOpenBook={props.onOpenBook}
+          onPickUpPen={props.onPickUpPen}
+        />
       </Canvas>
     </div>
   );
