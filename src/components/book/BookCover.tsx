@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { ThreeEvent, useFrame } from '@react-three/fiber';
 import { BOOK_COVER } from '@/data/portfolioData';
+import { FEATURES } from '@/config/features';
+import { inkStore } from '@/lib/inkStore';
 import {
   renderCoverTextures,
   renderPageBlockEdgeTextures,
@@ -25,10 +27,16 @@ import {
   PAGE_WIDTH,
 } from './BookConstants';
 
+import type { PenTarget } from './DeskProps';
+
 interface BookCoverProps {
   isOpen: boolean;
   currentSpread: number;
   totalSpreads: number;
+  writingMode?: boolean;
+  penTargetRef?: React.MutableRefObject<PenTarget | null>;
+  onStrokeDrawStart?: (pageKey: string) => void;
+  onStrokeDrawEnd?: () => void;
   frontFlyleafTexture: THREE.Texture | null;
   onOpenBook: () => void;
   onBookmarkClick: () => void;
@@ -39,6 +47,10 @@ export const BookCover: React.FC<BookCoverProps> = ({
   isOpen,
   currentSpread,
   totalSpreads,
+  writingMode = false,
+  penTargetRef,
+  onStrokeDrawStart,
+  onStrokeDrawEnd,
   frontFlyleafTexture,
   onOpenBook,
   onBookmarkClick,
@@ -52,6 +64,45 @@ export const BookCover: React.FC<BookCoverProps> = ({
   const [hovered, setHovered] = useState(false);
   const coverRotRef = useRef(0);
   const lastSettledOpenRef = useRef(false);
+  const drawingEndpaperRef = useRef(false);
+  const [, setInkRevision] = useState(0);
+
+  const endpaperKey = '0-left';
+
+  useEffect(() => {
+    if (!FEATURES.interactivePen) return;
+    return inkStore.subscribe(() => setInkRevision((r) => r + 1));
+  }, []);
+
+  useEffect(() => {
+    if (!FEATURES.interactivePen || !writingMode) {
+      drawingEndpaperRef.current = false;
+      return;
+    }
+    const handleUp = () => {
+      if (drawingEndpaperRef.current) {
+        drawingEndpaperRef.current = false;
+        if (penTargetRef?.current) {
+          penTargetRef.current.pressing = false;
+        }
+        onStrokeDrawEnd?.();
+      }
+    };
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+    return () => {
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+    };
+  }, [writingMode, penTargetRef, onStrokeDrawEnd]);
+
+  const showEndpaperInk =
+    FEATURES.interactivePen &&
+    ((writingMode && isOpen && currentSpread === 0) ||
+      inkStore.hasStrokesOnPage(endpaperKey));
+  const endpaperInkTex = showEndpaperInk
+    ? inkStore.getOrCreateTexture(endpaperKey)
+    : null;
 
   const { colorMap, bumpMap } = useMemo(() => renderCoverTextures(BOOK_COVER), []);
   const edgeTex = useMemo(() => renderPageBlockEdgeTextures(), []);
@@ -377,12 +428,68 @@ export const BookCover: React.FC<BookCoverProps> = ({
             rotation={[0, Math.PI, 0]}
             frustumCulled={false}
             receiveShadow
+            onPointerDown={
+              FEATURES.interactivePen && writingMode && isOpen && currentSpread === 0
+                ? (e) => {
+                    if (!e.uv) return;
+                    e.stopPropagation();
+                    drawingEndpaperRef.current = true;
+                    if (penTargetRef) {
+                      penTargetRef.current = {
+                        x: e.point.x,
+                        y: e.point.y,
+                        z: e.point.z,
+                        pressing: true,
+                      };
+                    }
+                    onStrokeDrawStart?.(endpaperKey);
+                    inkStore.beginStroke(endpaperKey, e.uv.x, e.uv.y);
+                  }
+                : undefined
+            }
+            onPointerMove={
+              FEATURES.interactivePen && writingMode && isOpen && currentSpread === 0
+                ? (e) => {
+                    if (penTargetRef) {
+                      penTargetRef.current = {
+                        x: e.point.x,
+                        y: e.point.y,
+                        z: e.point.z,
+                        pressing: drawingEndpaperRef.current,
+                      };
+                    }
+                    if (drawingEndpaperRef.current && e.uv) {
+                      e.stopPropagation();
+                      inkStore.appendPoint(endpaperKey, e.uv.x, e.uv.y);
+                    }
+                  }
+                : undefined
+            }
           >
             <planeGeometry args={[PAGE_WIDTH, PAGE_HEIGHT]} />
             <meshStandardMaterial
               map={frontFlyleafTexture}
               roughness={0.94}
               metalness={0.0}
+            />
+          </mesh>
+        )}
+
+        {/* Transparent Ink Overlay for Inner Front Endpaper (Page i) */}
+        {endpaperInkTex && (
+          <mesh
+            position={[PAGE_WIDTH / 2, 0, LEFT_ENDPAPER_LOCAL_Z - 0.0012]}
+            rotation={[0, Math.PI, 0]}
+            frustumCulled={false}
+          >
+            <planeGeometry args={[PAGE_WIDTH, PAGE_HEIGHT]} />
+            <meshBasicMaterial
+              map={endpaperInkTex}
+              transparent
+              depthWrite={false}
+              polygonOffset
+              polygonOffsetFactor={-1}
+              side={THREE.FrontSide}
             />
           </mesh>
         )}

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUpRight,
@@ -10,12 +10,17 @@ import {
   ChevronRight,
   Copy,
   Download,
+  Eraser,
   GitBranch,
+  PenTool,
+  Undo2,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
+import { FEATURES } from '@/config/features';
 import { BOOK_COVER, BOOK_SPREADS, PROFILE_INFO } from '@/data/portfolioData';
+import { inkStore } from '@/lib/inkStore';
 import { LeftPageData, RightPageData } from '@/types/book';
 
 interface MobileNotebookViewProps {
@@ -55,7 +60,24 @@ export const MobileNotebookView: React.FC<MobileNotebookViewProps> = ({
   const [pageIdx, setPageIdx] = useState(currentSpread * 2);
   const [direction, setDirection] = useState(1);
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [mobileWriting, setMobileWriting] = useState(false);
+  const [, setInkTick] = useState(0);
   const touchStartX = useRef<number | null>(null);
+  const inkCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isDrawingRef = useRef(false);
+
+  const activeEntry = MOBILE_PAGES[pageIdx];
+  const activePageKey = `${activeEntry.spreadIndex}-${activeEntry.kind}`;
+
+  useEffect(() => {
+    if (!FEATURES.interactivePen) return;
+    return inkStore.subscribe(() => setInkTick((t) => t + 1));
+  }, []);
+
+  useEffect(() => {
+    if (!FEATURES.interactivePen || !isOpen || !inkCanvasRef.current) return;
+    inkStore.copyPageToCanvas(activePageKey, inkCanvasRef.current);
+  });
 
   const goToPage = (next: number) => {
     const clamped = Math.max(0, Math.min(next, MOBILE_PAGES.length - 1));
@@ -99,6 +121,20 @@ export const MobileNotebookView: React.FC<MobileNotebookViewProps> = ({
             <Download className="w-3 h-3" />
           </a>
 
+          {FEATURES.interactivePen && (
+            <button
+              type="button"
+              onClick={() => setMobileWriting((w) => !w)}
+              aria-label="Toggle writing mode"
+              className={`p-1.5 border ${
+                mobileWriting
+                  ? 'bg-[#1E1C1A] border-[#1E1C1A] text-[#C5A059]'
+                  : 'bg-[#FAF8F3] border-[#1E1C1A]/20 text-[#1E1C1A]/75'
+              }`}
+            >
+              <PenTool className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleMute}
@@ -162,9 +198,11 @@ export const MobileNotebookView: React.FC<MobileNotebookViewProps> = ({
     <div
       className="w-full h-full bg-[#EAE4D7] flex flex-col justify-between p-3 pt-4 pb-5 relative overflow-hidden"
       onTouchStart={(e) => {
+        if (FEATURES.interactivePen && mobileWriting) return;
         touchStartX.current = e.touches[0].clientX;
       }}
       onTouchEnd={(e) => {
+        if (FEATURES.interactivePen && mobileWriting) return;
         if (touchStartX.current === null) return;
         const dx = e.changedTouches[0].clientX - touchStartX.current;
         touchStartX.current = null;
@@ -193,6 +231,20 @@ export const MobileNotebookView: React.FC<MobileNotebookViewProps> = ({
             <span>CV</span>
             <Download className="w-3 h-3" />
           </a>
+          {FEATURES.interactivePen && (
+            <button
+              type="button"
+              onClick={() => setMobileWriting((w) => !w)}
+              aria-label="Toggle writing mode"
+              className={`p-1.5 border ${
+                mobileWriting
+                  ? 'bg-[#1E1C1A] border-[#1E1C1A] text-[#C5A059]'
+                  : 'bg-[#FAF8F3] border-[#1E1C1A]/20 text-[#1E1C1A]/75'
+              }`}
+            >
+              <PenTool className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleMute}
@@ -580,30 +632,131 @@ export const MobileNotebookView: React.FC<MobileNotebookViewProps> = ({
             </div>
           </motion.article>
         </AnimatePresence>
+
+        {/* Ephemeral Mobile Ink Overlay Canvas (when interactivePen is enabled) */}
+        {FEATURES.interactivePen && (
+          <canvas
+            ref={inkCanvasRef}
+            width={512}
+            height={704}
+            onPointerDown={
+              mobileWriting
+                ? (e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const u = (e.clientX - rect.left) / rect.width;
+                    const v = 1 - (e.clientY - rect.top) / rect.height;
+                    isDrawingRef.current = true;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    inkStore.beginStroke(activePageKey, u, v);
+                    inkStore.copyPageToCanvas(activePageKey, e.currentTarget);
+                  }
+                : undefined
+            }
+            onPointerMove={
+              mobileWriting
+                ? (e) => {
+                    if (!isDrawingRef.current) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const u = Math.max(
+                      0,
+                      Math.min(1, (e.clientX - rect.left) / rect.width)
+                    );
+                    const v = Math.max(
+                      0,
+                      Math.min(1, 1 - (e.clientY - rect.top) / rect.height)
+                    );
+                    inkStore.appendPoint(activePageKey, u, v);
+                    inkStore.copyPageToCanvas(activePageKey, e.currentTarget);
+                  }
+                : undefined
+            }
+            onPointerUp={
+              mobileWriting
+                ? () => {
+                    if (!isDrawingRef.current) return;
+                    isDrawingRef.current = false;
+                    inkStore.endStroke();
+                  }
+                : undefined
+            }
+            onPointerCancel={
+              mobileWriting
+                ? () => {
+                    if (!isDrawingRef.current) return;
+                    isDrawingRef.current = false;
+                    inkStore.endStroke();
+                  }
+                : undefined
+            }
+            className={`absolute inset-0 w-full h-full z-10 ${
+              mobileWriting
+                ? 'pointer-events-auto touch-none'
+                : 'pointer-events-none'
+            }`}
+          />
+        )}
       </div>
 
-      {/* Bottom Mobile Navigation */}
-      <div className="pt-3 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => goToPage(pageIdx - 1)}
-          disabled={pageIdx === 0}
-          className="px-3 py-2 bg-[#FAF8F3] border border-[#1E1C1A]/20 text-[#1E1C1A] font-mono text-[11px] disabled:opacity-35 inline-flex items-center gap-1"
-        >
-          <ChevronLeft className="w-3.5 h-3.5" /> PREV
-        </button>
-        <div className="font-mono text-[11px] text-[#1E1C1A]/75 font-medium">
-          P. {entry.data.pageNumber} ({pageIdx + 1}/{MOBILE_PAGES.length})
+      {/* Bottom Mobile Navigation or Writing Controls */}
+      {FEATURES.interactivePen && mobileWriting ? (
+        <div className="pt-3 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              inkStore.undoLastStroke([activePageKey]);
+              if (inkCanvasRef.current) {
+                inkStore.copyPageToCanvas(activePageKey, inkCanvasRef.current);
+              }
+            }}
+            disabled={!inkStore.hasStrokesOnPage(activePageKey)}
+            className="px-3 py-2 bg-[#FAF8F3] border border-[#1E1C1A]/20 text-[#1E1C1A] font-mono text-[11px] disabled:opacity-35 inline-flex items-center gap-1"
+          >
+            <Undo2 className="w-3.5 h-3.5" /> Undo
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              inkStore.clearPages([activePageKey]);
+              if (inkCanvasRef.current) {
+                inkStore.copyPageToCanvas(activePageKey, inkCanvasRef.current);
+              }
+            }}
+            disabled={!inkStore.hasStrokesOnPage(activePageKey)}
+            className="px-3 py-2 bg-[#FAF8F3] border border-[#1E1C1A]/20 text-[#1E1C1A] font-mono text-[11px] disabled:opacity-35 inline-flex items-center gap-1"
+          >
+            <Eraser className="w-3.5 h-3.5" /> Clear
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileWriting(false)}
+            className="px-3.5 py-2 bg-[#1E1C1A] text-[#FAF7F0] font-mono text-[11px] inline-flex items-center gap-1"
+          >
+            <Check className="w-3.5 h-3.5" /> Done
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => goToPage(pageIdx + 1)}
-          disabled={pageIdx === MOBILE_PAGES.length - 1}
-          className="px-3 py-2 bg-[#FAF8F3] border border-[#1E1C1A]/20 text-[#1E1C1A] font-mono text-[11px] disabled:opacity-35 inline-flex items-center gap-1"
-        >
-          NEXT <ChevronRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
+      ) : (
+        <div className="pt-3 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => goToPage(pageIdx - 1)}
+            disabled={pageIdx === 0}
+            className="px-3 py-2 bg-[#FAF8F3] border border-[#1E1C1A]/20 text-[#1E1C1A] font-mono text-[11px] disabled:opacity-35 inline-flex items-center gap-1"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" /> PREV
+          </button>
+          <div className="font-mono text-[11px] text-[#1E1C1A]/75 font-medium">
+            P. {entry.data.pageNumber} ({pageIdx + 1}/{MOBILE_PAGES.length})
+          </div>
+          <button
+            type="button"
+            onClick={() => goToPage(pageIdx + 1)}
+            disabled={pageIdx === MOBILE_PAGES.length - 1}
+            className="px-3 py-2 bg-[#FAF8F3] border border-[#1E1C1A]/20 text-[#1E1C1A] font-mono text-[11px] disabled:opacity-35 inline-flex items-center gap-1"
+          >
+            NEXT <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Mobile Bookmark Drawer */}
       <AnimatePresence>

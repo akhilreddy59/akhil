@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { BOOK_SPREADS } from '@/data/portfolioData';
+import { FEATURES } from '@/config/features';
 import { foleyAudio } from '@/lib/foleyAudio';
 import { ExperienceStage } from '@/types/book';
 import { IntroStage } from './IntroStage';
@@ -10,6 +11,7 @@ import { DeskScene } from './book/DeskScene';
 import { MobileNotebookView } from './book/MobileNotebookView';
 import { ReadingModeView } from './book/ReadingModeView';
 import { RibbonNav } from './book/RibbonNav';
+import { WritingToolbar } from './book/WritingToolbar';
 
 const INTRO_SKIP_KEY = 'systems_craft_intro_seen';
 const BOOK_STATE_KEY = 'akhil_portfolio_book_state';
@@ -23,6 +25,8 @@ export const PortfolioExperience: React.FC = () => {
   const [isMobile, setIsMobile] = useState(false);
   const [readingMode, setReadingMode] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [writingMode, setWritingMode] = useState(false);
+  const [activeDrawPageKey, setActiveDrawPageKey] = useState<string | null>(null);
   const [stateHydrated, setStateHydrated] = useState(false);
 
   // Restore sessionStorage intro skip flag & localStorage reading position
@@ -114,6 +118,7 @@ export const PortfolioExperience: React.FC = () => {
     if (isOpen) {
       foleyAudio.playCoverToggle(false);
       setBookmarkOpen(false);
+      setWritingMode(false);
       setIsOpen(false);
       setCurrentSpread(0);
     }
@@ -180,7 +185,10 @@ export const PortfolioExperience: React.FC = () => {
         e.preventDefault();
         handlePrevSpread();
       } else if (e.key === 'Escape') {
-        if (bookmarkOpen) {
+        if (FEATURES.interactivePen && writingMode) {
+          setWritingMode(false);
+          document.body.style.cursor = 'auto';
+        } else if (bookmarkOpen) {
           setBookmarkOpen(false);
         } else if (isOpen) {
           handleCloseBook();
@@ -193,6 +201,7 @@ export const PortfolioExperience: React.FC = () => {
     stage,
     isOpen,
     bookmarkOpen,
+    writingMode,
     handleNextSpread,
     handlePrevSpread,
     handleCloseBook,
@@ -233,15 +242,27 @@ export const PortfolioExperience: React.FC = () => {
               isOpen={isOpen}
               currentSpread={currentSpread}
               reducedMotion={reducedMotion}
+              writingMode={FEATURES.interactivePen && writingMode}
               onOpenBook={handleOpenBook}
               onNextSpread={handleNextSpread}
               onPrevSpread={handlePrevSpread}
               onJumpToSpread={handleJumpToSpread}
               onToggleBookmark={() => setBookmarkOpen((o) => !o)}
+              onPickUpPen={
+                FEATURES.interactivePen
+                  ? () => {
+                      setBookmarkOpen(false);
+                      setWritingMode(true);
+                    }
+                  : undefined
+              }
+              onActiveDrawPageChange={
+                FEATURES.interactivePen ? setActiveDrawPageKey : undefined
+              }
             />
           )}
 
-          {stage === 'book' && (
+          {stage === 'book' && !(FEATURES.interactivePen && writingMode) && (
             <RibbonNav
               isOpen={isOpen}
               currentSpread={currentSpread}
@@ -255,7 +276,22 @@ export const PortfolioExperience: React.FC = () => {
               onJumpToSpread={handleJumpToSpread}
               onToggleBookmark={() => setBookmarkOpen((o) => !o)}
               onToggleMute={handleToggleMute}
-              onToggleReadingMode={() => setReadingMode((r) => !r)}
+              onToggleReadingMode={() => {
+                setWritingMode(false);
+                setReadingMode((r) => !r);
+              }}
+            />
+          )}
+
+          {FEATURES.interactivePen && stage === 'book' && !readingMode && (
+            <WritingToolbar
+              visible={writingMode && isOpen}
+              currentSpread={currentSpread}
+              activeDrawPageKey={activeDrawPageKey}
+              onDone={() => {
+                setWritingMode(false);
+                document.body.style.cursor = 'auto';
+              }}
             />
           )}
         </>
