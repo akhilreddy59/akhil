@@ -7,7 +7,7 @@ import { FEATURES } from '@/config/features';
 import { foleyAudio } from '@/lib/foleyAudio';
 import { ExperienceStage } from '@/types/book';
 import { IntroStage } from './IntroStage';
-import { DeskScene } from './book/DeskScene';
+import { DeskScene, MAX_BOOK_ZOOM, MIN_BOOK_ZOOM } from './book/DeskScene';
 import { MobileNotebookView } from './book/MobileNotebookView';
 import { ReadingModeView } from './book/ReadingModeView';
 import { RibbonNav } from './book/RibbonNav';
@@ -27,6 +27,7 @@ export const PortfolioExperience: React.FC = () => {
   const [reducedMotion, setReducedMotion] = useState(false);
   const [writingMode, setWritingMode] = useState(false);
   const [activeDrawPageKey, setActiveDrawPageKey] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1.0);
   const [stateHydrated, setStateHydrated] = useState(false);
 
   // Restore sessionStorage intro skip flag & localStorage reading position
@@ -171,6 +172,22 @@ export const PortfolioExperience: React.FC = () => {
     });
   }, []);
 
+  const handleZoomChange = useCallback((nextZoom: number) => {
+    setZoom(Math.max(MIN_BOOK_ZOOM, Math.min(MAX_BOOK_ZOOM, nextZoom)));
+  }, []);
+
+  const handleZoomIn = useCallback(() => {
+    setZoom((z) => Math.min(MAX_BOOK_ZOOM, Number((z + 0.18).toFixed(2))));
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    setZoom((z) => Math.max(MIN_BOOK_ZOOM, Number((z - 0.18).toFixed(2))));
+  }, []);
+
+  const handleResetZoom = useCallback(() => {
+    setZoom(1.0);
+  }, []);
+
   // Keyboard navigation: ArrowLeft, ArrowRight, Escape
   useEffect(() => {
     if (stage !== 'book') return;
@@ -241,8 +258,10 @@ export const PortfolioExperience: React.FC = () => {
             <DeskScene
               isOpen={isOpen}
               currentSpread={currentSpread}
+              zoom={zoom}
               reducedMotion={reducedMotion}
               writingMode={FEATURES.interactivePen && writingMode}
+              onZoomChange={handleZoomChange}
               onOpenBook={handleOpenBook}
               onNextSpread={handleNextSpread}
               onPrevSpread={handlePrevSpread}
@@ -269,6 +288,7 @@ export const PortfolioExperience: React.FC = () => {
               bookmarkOpen={bookmarkOpen}
               isMuted={isMuted}
               readingMode={readingMode}
+              zoom={zoom}
               onOpenBook={handleOpenBook}
               onCloseBook={handleCloseBook}
               onPrevSpread={handlePrevSpread}
@@ -280,6 +300,9 @@ export const PortfolioExperience: React.FC = () => {
                 setWritingMode(false);
                 setReadingMode((r) => !r);
               }}
+              onZoomIn={handleZoomIn}
+              onZoomOut={handleZoomOut}
+              onResetZoom={handleResetZoom}
             />
           )}
 

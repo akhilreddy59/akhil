@@ -10,7 +10,7 @@ const MARGIN_OUTER = 165;
 const MARGIN_TOP = 116;
 const MARGIN_BOTTOM = 180;
 
-const PAPER_BG = '#FAF8F3';
+const PAPER_BG = '#FAF7F0';
 const INK_PRIMARY = '#141414';
 const INK_SECONDARY = '#3F3D39';
 const INK_MUTED = '#767168';
@@ -455,34 +455,15 @@ export function renderRightPageTexture(data: RightPageData): THREE.CanvasTexture
   y += 32;
 
   if (data.kind === 'toc') {
-    for (const entry of data.tocEntries ?? []) {
-      ctx.strokeStyle = RULE_COLOR;
-      ctx.lineWidth = 2;
+    // Keep canvas clean ivory paper + subtle hairline rules; interactive Html renders crisp printed typography directly on top
+    const count = (data.tocEntries ?? []).length;
+    for (let i = 0; i <= count; i++) {
+      ctx.strokeStyle = 'rgba(140, 130, 114, 0.22)';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + maxW, y);
+      ctx.moveTo(x, y + i * 134);
+      ctx.lineTo(x + maxW, y + i * 134);
       ctx.stroke();
-
-      ctx.fillStyle = ACCENT_CRIMSON;
-      ctx.font = fontMono(21, 600);
-      ctx.textAlign = 'left';
-      ctx.fillText(entry.chapterNumber, x, y + 50);
-
-      ctx.fillStyle = INK_PRIMARY;
-      ctx.font = fontSerif(31, 600);
-      ctx.fillText(entry.title, x + 56, y + 50);
-
-      ctx.fillStyle = INK_MUTED;
-      ctx.font = fontMono(20, 400);
-      ctx.textAlign = 'right';
-      ctx.fillText(entry.pageRange, x + maxW, y + 50);
-
-      ctx.textAlign = 'left';
-      ctx.fillStyle = INK_SECONDARY;
-      ctx.font = fontSans(21, 400);
-      ctx.fillText(entry.subtitle, x + 56, y + 90);
-
-      y += 132;
     }
   } else if (data.kind === 'project-blueprint') {
     // Framed architectural blueprint card with nodes, data-flow arrows, metrics & stack

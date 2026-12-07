@@ -26,11 +26,16 @@ import { PageInteractiveOverlay } from './PageInteractiveOverlay';
 // Crisp fountain-pen nib cursor (dark espresso + brass tip) for writing mode
 const PEN_NIB_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 21l2.5-6.5L16.8 3.2a1.8 1.8 0 0 1 2.5 0l1.5 1.5a1.8 1.8 0 0 1 0 2.5L9.5 18.5 3 21z' fill='%231E1C1A' stroke='%23C5A059' stroke-width='1.4'/%3E%3Cpath d='M3 21l3.5-3.5' stroke='%23FAF7F0' stroke-width='1.2'/%3E%3C/svg%3E") 2 22, crosshair`;
 
+export const MIN_BOOK_ZOOM = 0.72;
+export const MAX_BOOK_ZOOM = 1.55;
+
 interface DeskSceneProps {
   isOpen: boolean;
   currentSpread: number;
+  zoom: number;
   reducedMotion?: boolean;
   writingMode?: boolean;
+  onZoomChange: (nextZoom: number) => void;
   onOpenBook: () => void;
   onNextSpread: () => void;
   onPrevSpread: () => void;
@@ -40,10 +45,11 @@ interface DeskSceneProps {
   onActiveDrawPageChange?: (pageKey: string) => void;
 }
 
-const CameraRig: React.FC<{ isOpen: boolean; reducedMotion?: boolean }> = ({
-  isOpen,
-  reducedMotion = false,
-}) => {
+const CameraRig: React.FC<{
+  isOpen: boolean;
+  zoom: number;
+  reducedMotion?: boolean;
+}> = ({ isOpen, zoom, reducedMotion = false }) => {
   const { camera, size } = useThree();
   const initializedRef = useRef(false);
 
@@ -52,8 +58,12 @@ const CameraRig: React.FC<{ isOpen: boolean; reducedMotion?: boolean }> = ({
     const aspect = size.width / Math.max(size.height, 1);
     const narrowOffset = aspect < 1.4 ? (1.4 - aspect) * 4.4 : 0;
 
-    const targetY = (isOpen ? 7.85 : 6.9) + narrowOffset;
-    const targetZ = isOpen ? 2.05 : 2.35;
+    const clampedZoom = THREE.MathUtils.clamp(zoom, MIN_BOOK_ZOOM, MAX_BOOK_ZOOM);
+    const baseY = (isOpen ? 7.85 : 6.9) + narrowOffset;
+    const baseZ = isOpen ? 2.05 : 2.35;
+
+    const targetY = baseY / clampedZoom;
+    const targetZ = baseZ / clampedZoom;
 
     const dx = Math.abs(camera.position.x);
     const dy = Math.abs(camera.position.y - targetY);
@@ -66,9 +76,9 @@ const CameraRig: React.FC<{ isOpen: boolean; reducedMotion?: boolean }> = ({
     if (reducedMotion) {
       camera.position.set(0, targetY, targetZ);
     } else {
-      camera.position.x = THREE.MathUtils.damp(camera.position.x, 0, 4.5, dt);
-      camera.position.y = THREE.MathUtils.damp(camera.position.y, targetY, 4.5, dt);
-      camera.position.z = THREE.MathUtils.damp(camera.position.z, targetZ, 4.5, dt);
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, 0, 5.5, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, targetY, 5.5, dt);
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, targetZ, 5.5, dt);
     }
     camera.lookAt(0, -0.05, 0);
     initializedRef.current = true;
@@ -78,7 +88,10 @@ const CameraRig: React.FC<{ isOpen: boolean; reducedMotion?: boolean }> = ({
 };
 
 const BookAssembly: React.FC<
-  DeskSceneProps & { penTargetRef: React.MutableRefObject<PenTarget | null> }
+  DeskSceneProps & {
+    penTargetRef: React.MutableRefObject<PenTarget | null>;
+    onBookHoverChange: (hovered: boolean) => void;
+  }
 > = ({
   isOpen,
   currentSpread,
@@ -91,6 +104,7 @@ const BookAssembly: React.FC<
   onJumpToSpread,
   onToggleBookmark,
   onActiveDrawPageChange,
+  onBookHoverChange,
 }) => {
   const bookRootRef = useRef<THREE.Group>(null);
   const [fontsLoadedTick, setFontsLoadedTick] = useState(0);
@@ -268,6 +282,8 @@ const BookAssembly: React.FC<
       ref={bookRootRef}
       position={[-PAGE_WIDTH / 2, -0.135, 0]}
       rotation={[-Math.PI / 2, 0, 0]}
+      onPointerOver={() => onBookHoverChange(true)}
+      onPointerOut={() => onBookHoverChange(false)}
     >
       <BookCover
         isOpen={isOpen}
@@ -428,6 +444,13 @@ const TravertineDeskSurface: React.FC = () => {
 export const DeskScene: React.FC<DeskSceneProps> = (props) => {
   const penTargetRef = useRef<PenTarget | null>(null);
   const isPenWriting = FEATURES.interactivePen && !!props.writingMode;
+  const containerRef = useRef<HTMLDivElement>(null);
+  const isPointerOverBookRef = useRef(false);
+  const pinchDistRef = useRef<number | null>(null);
+  const zoomRef = useRef(props.zoom);
+  zoomRef.current = props.zoom;
+
+  const { onZoomChange } = props;
 
   useEffect(() => {
     if (!FEATURES.interactivePen) return;
@@ -436,8 +459,71 @@ export const DeskScene: React.FC<DeskSceneProps> = (props) => {
     };
   }, []);
 
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (!isPointerOverBookRef.current) return;
+      e.preventDefault();
+      const next = THREE.MathUtils.clamp(
+        zoomRef.current - e.deltaY * 0.0008,
+        MIN_BOOK_ZOOM,
+        MAX_BOOK_ZOOM
+      );
+      onZoomChange(next);
+    };
+
+    const getTouchDistance = (t1: Touch, t2: Touch) =>
+      Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        pinchDistRef.current = getTouchDistance(e.touches[0], e.touches[1]);
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && pinchDistRef.current !== null) {
+        e.preventDefault();
+        const dist = getTouchDistance(e.touches[0], e.touches[1]);
+        const delta = dist - pinchDistRef.current;
+        pinchDistRef.current = dist;
+        const next = THREE.MathUtils.clamp(
+          zoomRef.current + delta * 0.0035,
+          MIN_BOOK_ZOOM,
+          MAX_BOOK_ZOOM
+        );
+        onZoomChange(next);
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        pinchDistRef.current = null;
+      }
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    el.addEventListener('touchstart', handleTouchStart, { passive: true });
+    el.addEventListener('touchmove', handleTouchMove, { passive: false });
+    el.addEventListener('touchend', handleTouchEnd, { passive: true });
+
+    return () => {
+      el.removeEventListener('wheel', handleWheel);
+      el.removeEventListener('touchstart', handleTouchStart);
+      el.removeEventListener('touchmove', handleTouchMove);
+      el.removeEventListener('touchend', handleTouchEnd);
+    };
+  }, [onZoomChange]);
+
+  const handleBookHoverChange = useCallback((hovered: boolean) => {
+    isPointerOverBookRef.current = hovered;
+  }, []);
+
   return (
     <div
+      ref={containerRef}
       className="w-full h-full relative bg-[#EAE4D7]"
       style={{
         cursor: isPenWriting ? PEN_NIB_CURSOR : undefined,
@@ -457,7 +543,11 @@ export const DeskScene: React.FC<DeskSceneProps> = (props) => {
         <color attach="background" args={['#EAE4D7']} />
         <fog attach="fog" args={['#EAE4D7', 14, 28]} />
 
-        <CameraRig isOpen={props.isOpen} reducedMotion={props.reducedMotion} />
+        <CameraRig
+          isOpen={props.isOpen}
+          zoom={props.zoom}
+          reducedMotion={props.reducedMotion}
+        />
 
         {/* Studio Daylight Lighting Rig */}
         <ambientLight intensity={0.85} color="#FFFDF9" />
@@ -495,7 +585,11 @@ export const DeskScene: React.FC<DeskSceneProps> = (props) => {
           color="#8C8272"
         />
 
-        <BookAssembly {...props} penTargetRef={penTargetRef} />
+        <BookAssembly
+          {...props}
+          penTargetRef={penTargetRef}
+          onBookHoverChange={handleBookHoverChange}
+        />
         <DeskProps
           writingMode={props.writingMode}
           isBookOpen={props.isOpen}
